@@ -23,10 +23,11 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import {
   GioLicenseExpirationNotificationHarness,
   GioMenuSearchService,
+  GioMenuSelectorHarness,
   GioMenuService,
   LICENSE_CONFIGURATION_TESTING,
 } from '@gravitee/ui-particles-angular';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
 
 import { GioSideNavComponent, PORTAL_SETTINGS_PERMISSIONS, SIDE_NAV_GROUP_ID } from './gio-side-nav.component';
@@ -665,6 +666,53 @@ describe('GioSideNavComponent', () => {
       fixture.detectChanges();
 
       expect(await sideNavHarness.countAnchorsWithAnyRel()).toBe(0);
+    });
+  });
+
+  describe('environment selector', () => {
+    const flushLicenseRequests = () => {
+      httpTestingController.match(`${LICENSE_CONFIGURATION_TESTING.resourceURL}`).forEach(request => {
+        request.flush({ tier: '', features: [], packs: [], expiresAt: new Date() });
+      });
+    };
+
+    it('shows the current environment name and a localized selector title', async () => {
+      await init();
+      expectLicense({ tier: '', features: [], packs: [], expiresAt: new Date() });
+
+      const label = () => fixture.nativeElement.querySelector('.gio-menu-selector__label').textContent.trim();
+      const environmentNames = () => fixture.componentInstance.environments.map(item => item.displayValue);
+
+      expect(label()).toBe('Environment');
+      expect(environmentNames()).toEqual(['default']);
+      expect(fixture.componentInstance.currentEnv.id).toBe('DEFAULT');
+
+      const languageService = TestBed.inject(LanguageService);
+      languageService.setLanguage('ru');
+      fixture.detectChanges();
+      flushLicenseRequests();
+
+      expect(label()).toBe('Окружение');
+      expect(environmentNames()).toEqual(['default']);
+
+      languageService.setLanguage('en');
+    });
+
+    it('navigates to the selected environment id', async () => {
+      await init();
+      expectLicense({ tier: '', features: [], packs: [], expiresAt: new Date() });
+
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      fixture.componentInstance.environments = [
+        { value: 'DEFAULT', displayValue: 'default' },
+        { value: 'PROD', displayValue: 'Production' },
+      ];
+      fixture.detectChanges();
+
+      const selector = await loader.getHarness(GioMenuSelectorHarness);
+      await selector.selectOptionByIndex(1);
+
+      expect(navigate).toHaveBeenCalledWith(['/', 'PROD']);
     });
   });
 
